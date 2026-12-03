@@ -6,17 +6,20 @@
   const BETA = /\/beta\//.test(location.pathname);
   const KEY = BETA ? "kjc-beta" : "kjc-v1";
   const EVOLVE_COST = 12;
+  const TILE_COST = 6; // moonbeans to show an evolved regular's new form on their puzzle tile
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 
   // ---------- state ----------
   const fresh = () => ({
     v: 2, tutorialDone: false, met: [], evolved: {}, caff: {}, cups: {}, poops: {}, nudged: {}, beans: 0, gems: 0, moonstones: 0,
-    giftCups: 0, daily: {}, puz: {}, shuffles: {}, spice: 2, contacts: [], contactLimit: 1, sound: true, puzzleSize: 4,
+    giftCups: 0, tileEvo: {}, daily: {}, puz: {}, shuffles: {}, spice: 2, contacts: [], contactLimit: 1, sound: true, puzzleSize: 4,
     test: { offset: 0, magnet: false }
   });
   let S;
-  try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = fresh(); }
+  // Saves from before puzzle tiles cost anything keep the evolved tiles they already had.
+  const keepEvolvedTiles = (raw) => { if (!raw.tileEvo) { S.tileEvo = {}; for (const id in S.evolved) if (S.evolved[id]) S.tileEvo[id] = true; } };
+  try { const raw = JSON.parse(localStorage.getItem(KEY) || "{}"); S = Object.assign(fresh(), raw); keepEvolvedTiles(raw); } catch (e) { S = fresh(); }
   S.test = Object.assign({ offset: 0, magnet: false }, S.test);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } };
 
@@ -234,6 +237,7 @@
     openModal(evolutionHTML(baseId), (sh) => playEvolution(sh, toId, (after) => {
       after.innerHTML = `<h3>${esc(C[toId].name)}!</h3><p>${esc(C[baseId].name)} evolved. ${esc(C[toId].blurb)}</p>
         <p class="facts"><b>Likes:</b> ${esc(C[toId].likes)}<br><b>Dislikes:</b> ${esc(C[toId].dislikes)}</p>
+        ${window.KJC_TILES.includes(baseId) ? `<p class="small">Their puzzle tile can evolve too, over in the Puzzle tab.</p>` : ""}
         <div class="row"><button class="btn wide gold" id="nx">Wonderful</button></div>`;
       $("#nx", after).onclick = closeModal;
     }));
@@ -282,7 +286,7 @@
     function next() {
       i++;
       if (i === 1) { if (!S.met.includes("owlmericano")) S.met.push("owlmericano"); save(); }
-      if (i === 3) { S.evolved.owlmericano = true; save(); }
+      if (i === 3) { S.evolved.owlmericano = true; S.tileEvo.owlmericano = true; save(); } // the tutorial's tile is a gift
       if (i >= steps.length) { S.tutorialDone = true; save(); closeModal(); dailyOpen(); return; }
       steps[i]();
     }
@@ -466,7 +470,26 @@
     return S.puz[key];
   }
   function shufflePuzzle(n) { S.shuffles[`${today()}-${n}`] = shuffleNo(n) + 1; sel = -1; save(); render(); }
-  function tileImg(v) { const id = window.KJC_TILES[v - 1]; return id ? `<img src="${C[form(id)].img}" alt="${esc(C[form(id)].name)}">` : ""; }
+  const tileForm = (id) => (S.tileEvo[id] ? form(id) : id);
+  function tileImg(v) { const id = window.KJC_TILES[v - 1]; return id ? `<img src="${C[tileForm(id)].img}" alt="${esc(C[tileForm(id)].name)}">` : ""; }
+  const tileUpgrades = (n) => window.KJC_TILES.slice(0, n).filter((id) => S.evolved[id] && C[id].evolvesTo && !S.tileEvo[id]);
+  function tilesCardHTML(n) {
+    const ups = tileUpgrades(n);
+    if (!ups.length) return "";
+    return `<section class="card tiles"><p class="label">✨ Evolve your tiles</p>
+      <p class="small">An evolved regular can join the puzzle in their new form, for ${TILE_COST} moonbeans each. You have ${S.beans}.</p>
+      <div class="tile-ups">${ups.map((id) => `<button class="tile-up" data-up="${id}" aria-label="Evolve ${esc(C[id].name)}'s tile">
+        <img src="${C[id].img}" alt=""><span class="arrow">→</span><img src="${C[form(id)].img}" alt="">
+        <span class="nm">${esc(C[form(id)].name)}</span></button>`).join("")}</div></section>`;
+  }
+  function wireTiles(el) {
+    el.querySelectorAll("[data-up]").forEach((b) => (b.onclick = (e) => {
+      const id = b.dataset.up;
+      if (S.beans < TILE_COST) { toast(`${TILE_COST - S.beans} more moonbeans to go`); return; }
+      S.beans -= TILE_COST; S.tileEvo[id] = true; save();
+      sound("chime"); sparkle(e.clientX, e.clientY, 14); toast(`${C[form(id)].name} joined the puzzle!`); render();
+    }));
+  }
   function renderPuzzle(el, banner = "") {
     const n = S.puzzleSize, ps = puzzleState(n), bad = P.conflicts(ps.cells, n), [br, bc] = P.BOX[n];
     const earned = day()[n === 4 ? "p4" : "p6"];
@@ -487,10 +510,12 @@
           <p>Lovely work. ${n === 4 ? "Try the cozy 6×6 too, or" : ""} check in on the café.</p>
           <div class="row"><button class="btn wide" id="to-cafe">Visit the café</button><button class="btn ghost wide" id="another">🔀 Play another, just for fun</button></div></div>`
         : `<div class="palette" style="grid-template-columns:repeat(${n + 1},minmax(0,1fr))">
-          ${[...Array(n)].map((_, k) => `<button data-v="${k + 1}" aria-label="Place ${esc(C[form(window.KJC_TILES[k])].name)}">${tileImg(k + 1)}</button>`).join("")}
+          ${[...Array(n)].map((_, k) => `<button data-v="${k + 1}" aria-label="Place ${esc(C[tileForm(window.KJC_TILES[k])].name)}">${tileImg(k + 1)}</button>`).join("")}
           <button class="erase" data-v="0" aria-label="Erase">Erase</button></div>
         <div class="row"><button class="btn ghost" id="hint">✦ Hint</button><button class="btn ghost" id="restart">Start over</button><button class="btn ghost" id="shuffle">🔀 New puzzle</button></div>
-        <p class="status">${sel < 0 ? "Tap an empty square, then a creature." : ""}${earned ? " Today's reward is already yours, so this one's just for fun." : ""}</p>`}`;
+        <p class="status">${sel < 0 ? "Tap an empty square, then a creature." : ""}${earned ? " Today's reward is already yours, so this one's just for fun." : ""}</p>`}
+      ${tilesCardHTML(n)}`;
+    wireTiles(el);
     el.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { S.puzzleSize = +b.dataset.n; sel = -1; save(); render(); }));
     if (ps.solved) { $("#to-cafe", el).onclick = () => setTab("cafe"); $("#another", el).onclick = () => shufflePuzzle(n); return; }
     el.querySelectorAll(".cell").forEach((b) => (b.onclick = () => { const i = +b.dataset.i; if (ps.givens[i]) return; sel = i; render(); }));
@@ -552,7 +577,7 @@
       <textarea id="code"></textarea><div class="row"><button class="btn" id="go">Restore</button><button class="btn ghost" id="no">Cancel</button></div>`, (sh) => {
       $("#no", sh).onclick = closeModal;
       $("#go", sh).onclick = () => {
-        try { S = Object.assign(fresh(), JSON.parse(decodeURIComponent(escape(atob($("#code", sh).value.trim()))))); S.test = Object.assign({ offset: 0, magnet: false }, S.test); save(); toast("Café restored"); closeModal(); }
+        try { const raw = JSON.parse(decodeURIComponent(escape(atob($("#code", sh).value.trim())))); S = Object.assign(fresh(), raw); keepEvolvedTiles(raw); S.test = Object.assign({ offset: 0, magnet: false }, S.test); save(); toast("Café restored"); closeModal(); }
         catch (e) { toast("That code didn't work"); }
       };
     });
