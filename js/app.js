@@ -2,7 +2,9 @@
 (function () {
   const A = window.KJCAstro, P = window.KJCPuzzle;
   const C = window.KJC_CREATURES, JOKES = window.KJC_JOKES, NOTES = window.KJC_NOTES || {};
-  const KEY = "kjc-v1";
+  // The beta copy (…/beta/) keeps its own save, so testing never touches the real café.
+  const BETA = /\/beta\//.test(location.pathname);
+  const KEY = BETA ? "kjc-beta" : "kjc-v1";
   const EVOLVE_COST = 12;
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -356,7 +358,7 @@
 
   function render() {
     const el = $("#screen");
-    const banner = testing() ? `<div class="testbar">Test mode${S.test.offset ? ` · +${S.test.offset} day${S.test.offset === 1 ? "" : "s"}` : ""}${S.test.magnet ? " · Recharge preview" : ""}</div>` : "";
+    const banner = (BETA ? `<div class="testbar betabar">Beta · Gaius's test copy</div>` : "") + (testing() ? `<div class="testbar">Test mode${S.test.offset ? ` · +${S.test.offset} day${S.test.offset === 1 ? "" : "s"}` : ""}${S.test.magnet ? " · Recharge preview" : ""}</div>` : "");
     if (tab === "today") el.innerHTML = banner + todayHTML(), wireToday(el);
     else if (tab === "cafe") el.innerHTML = banner + cafeHTML(), wireCafe(el);
     else if (tab === "puzzle") renderPuzzle(el, banner);
@@ -593,5 +595,5 @@
   setTab("today");
   if (!S.tutorialDone) tutorial(); else dailyOpen();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { dailyOpen(); render(); } });
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && !BETA) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

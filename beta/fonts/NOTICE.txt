@@ -1,0 +1,5 @@
+Fonts in this folder
+
+- CrimsonText-*.ttf: Crimson Text by Sebastian Kosch, SIL Open Font License 1.1 (OFL-CrimsonText.txt).
+- KimmieScript.ttf: a renamed, TrueType-converted derivative of TeX Gyre Chorus (GUST e-foundry),
+  distributed under the GUST Font License (GUST-FONT-LICENSE.txt). It is not the original TeX Gyre Chorus.

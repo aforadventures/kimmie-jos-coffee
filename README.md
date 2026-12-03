@@ -15,3 +15,9 @@ A cozy morning-ritual app for one very special iPhone: peek at the moon, read th
 Progress is saved only on the phone (localStorage). Nothing personal lives in this repo.
 
 Fonts: Crimson Text (SIL OFL) and a renamed derivative of TeX Gyre Chorus (GUST Font License). See `fonts/NOTICE.txt`.
+
+## Live and beta
+
+- **Live (Mom):** `https://aforadventures.github.io/kimmie-jos-coffee/` — the root files. Change only when releasing.
+- **Beta (testing):** `https://aforadventures.github.io/kimmie-jos-coffee/beta/` — all new work happens in `beta/`. It keeps its own save (`kjc-beta`), shows a blue Beta bar, and skips offline caching so it always loads fresh.
+- **Release:** `tools/release.sh` copies the beta's files over the live ones; then bump `CACHE` in `sw.js`.
