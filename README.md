@@ -9,7 +9,7 @@ A cozy morning-ritual app for one very special iPhone: peek at the moon, read th
 - `data/content.js` — jokes, family notes, and the café regulars. Edit this to add jokes or a note for a special day.
 - `js/astro.js` — moon phases and Money Magnet Days (first Thursday after each New Moon), calculated on the phone.
 - `js/puzzle.js` — daily picture puzzles, each with exactly one solution.
-- `money-magnet.ics` — calendar of Money Magnet Days (regenerate with `node tools/make-ics.js`).
+
 - `sw.js` — offline support. Bump `CACHE` when you change files so phones pick up the update.
 
 Progress is saved only on the phone (localStorage). Nothing personal lives in this repo.
