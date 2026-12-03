@@ -52,18 +52,53 @@ window.KJC_CREATURES = {
     blurb: "A sleek moth in latte layers, with a crema-swirl moon on each wing.",
     likes: "the foam on top", dislikes: "being stirred", evolvedFrom: "mokamoff" },
   carlimelle: { name: "Carlimelle", img: "assets/creatures/carlimelle.webp",
-    blurb: "Quick, proud, whip cream tail.", likes: "pup cups", dislikes: "Richard Cranium" },
+    blurb: "Quick, proud, whip cream tail.", likes: "pup cups", dislikes: "Richard Cranium",
+    evolvesTo: "dulcimelle" },
   "simmalin-bun": { name: "Simmalin Bun", img: "assets/creatures/simmalin-bun.webp",
-    blurb: "Disguises her poop as latte art.", likes: "sharing her “latte art”", dislikes: "feedback on her “latte art”" },
+    blurb: "Disguises her poop as latte art.", likes: "sharing her “latte art”", dislikes: "feedback on her “latte art”",
+    evolvesTo: "cinnabunksy" },
   ferggaccino: { name: "Ferggaccino", img: "assets/creatures/ferggaccino.webp",
-    blurb: "Cool, calm and collected.", likes: "paper straws (strangely)", dislikes: "being called “double pumps”" },
+    blurb: "Cool, calm and collected.", likes: "paper straws (strangely)", dislikes: "being called “double pumps”",
+    evolvesTo: "ferggazen" },
   brubrrmao: { name: "Brúbrrmao", img: "assets/creatures/brubrrmao.webp",
-    blurb: "The witch's cat. Unbothered.", likes: "binging true crime", dislikes: "grocery shopping" },
+    blurb: "The witch's cat. Unbothered.", likes: "binging true crime", dislikes: "grocery shopping",
+    evolvesTo: "brumystica" },
   "rocco-doppio": { name: "Rocco Doppio", img: "assets/creatures/rocco-doppio.webp",
-    blurb: "Finishes everyone's leftover espresso.", likes: "the last sip", dislikes: "lids" }
+    blurb: "Finishes everyone's leftover espresso.", likes: "the last sip", dislikes: "lids",
+    evolvesTo: "racquequad" },
+
+  // Round 3 evolutions (art: Sheet A, plus Racque'quad from Sheet B)
+  dulcimelle: { name: "Dulcimelle", img: "assets/creatures/dulcimelle.webp",
+    blurb: "Carlimelle, all grown up: a caramel chanteuse who sings for her supper by moonlight.",
+    likes: "tips", dislikes: "Richard Cranium (still holding a grudge)", evolvedFrom: "carlimelle" },
+  cinnabunksy: { name: "Cinnabunksy", img: "assets/creatures/cinnabunksy.webp",
+    blurb: "An anonymous latte-art street artist. Nobody can prove the art is poop.",
+    likes: "anonymity", dislikes: "snitches", evolvedFrom: "simmalin-bun" },
+  ferggazen: { name: "Ferggazen", img: "assets/creatures/ferggazen.webp",
+    blurb: "Meditates on a blooming moon lotus. Even calmer, somehow.",
+    likes: "herbal infusions", dislikes: "adulting", evolvedFrom: "ferggaccino" },
+  brumystica: { name: "Brúmystica", img: "assets/creatures/brumystica.webp",
+    blurb: "Reads the future in tea leaves. Mostly sees unsolved mysteries.",
+    likes: "Robert Stack", dislikes: "re-runs", evolvedFrom: "brubrrmao" },
+  racquequad: { name: "Racque'quad", img: "assets/creatures/racquequad.webp",
+    blurb: "Four shots deep and proud of it. A trash goblin with impeccable thrift-store taste.",
+    likes: "thrifting", dislikes: "paying full price", evolvedFrom: "rocco-doppio" },
+
+  // Round 3 new regulars: they climb out of mystery mugs (art: Sheet B)
+  bergamutt: { name: "Bergamutt", img: "assets/creatures/bergamutt.webp",
+    blurb: "A very proper greyhound who takes his Earl Grey with milk.",
+    likes: "a proper saucer", dislikes: "being rushed" },
+  cortadoze: { name: "Cortadoze", img: "assets/creatures/cortadoze.webp",
+    blurb: "A cortado-sipping sloth. Arrives eventually.",
+    likes: "naps between sips", dislikes: "alarm clocks" },
+  penguccino: { name: "Penguccino", img: "assets/creatures/penguccino.webp",
+    blurb: "A round penguin in a peppermint scarf. A winter regular.",
+    likes: "peppermint everything", dislikes: "lukewarm coffee" }
 };
 
 // Order in which new visitors arrive after the tutorial.
 window.KJC_ARRIVALS = ["mokamoff", "carlimelle", "simmalin-bun", "ferggaccino", "brubrrmao", "rocco-doppio"];
+// Regulars who climb out of mystery mugs, in order (release 3b).
+window.KJC_MUG_REGULARS = ["bergamutt", "cortadoze", "penguccino"];
 // Base creatures used as puzzle tiles (first 4 for 4x4, first 6 for 6x6).
 window.KJC_TILES = ["owlmericano", "mokamoff", "carlimelle", "simmalin-bun", "ferggaccino", "brubrrmao", "rocco-doppio"];
