@@ -694,12 +694,25 @@
       try { await navigator.clipboard.writeText(code); toast("Backup code copied"); }
       catch (e) { openModal(`<h3>Backup code</h3><textarea readonly>${code}</textarea><div class="row"><button class="btn wide" id="ok">Done</button></div>`, (sh) => ($("#ok", sh).onclick = closeModal)); }
     };
-    $("#restore", el).onclick = () => openModal(`<h3>Restore</h3><p class="small">Paste a backup code. This replaces the café on this phone.</p>
-      <textarea id="code"></textarea><div class="row"><button class="btn" id="go">Restore</button><button class="btn ghost" id="no">Cancel</button></div>`, (sh) => {
+    $("#restore", el).onclick = () => restoreModal();
+  }
+  // Paste a backup code (from Settings → "Copy backup code" on any phone) to load that café here.
+  function restoreModal(forTesting) {
+    openModal(`<h3>${forTesting ? "Load a café" : "Restore"}</h3>
+      <p class="small">${forTesting ? "Paste the backup code Mom texted you. It replaces the café in this copy only." : "Paste a backup code. This replaces the café on this phone."}</p>
+      <textarea id="code"></textarea><div class="row"><button class="btn" id="go">${forTesting ? "Load it" : "Restore"}</button><button class="btn ghost" id="no">Cancel</button></div>`, (sh) => {
       $("#no", sh).onclick = closeModal;
       $("#go", sh).onclick = () => {
-        try { const raw = JSON.parse(decodeURIComponent(escape(atob($("#code", sh).value.trim())))); S = Object.assign(fresh(), raw); keepEvolvedTiles(raw); S.test = Object.assign({ offset: 0, magnet: false }, S.test); save(); toast("Café restored"); closeModal(); }
-        catch (e) { toast("That code didn't work"); }
+        let raw;
+        try { raw = JSON.parse(decodeURIComponent(escape(atob($("#code", sh).value.replace(/\s+/g, ""))))); }
+        catch (e) { toast("That code didn't work. Was all of it pasted?"); return; }
+        S = Object.assign(fresh(), raw); keepEvolvedTiles(raw);
+        S.decor = Object.assign({ owned: [], using: null }, S.decor);
+        S.test = { offset: 0, magnet: false }; save(); // a loaded café always starts on the real date
+        const days = Object.keys(S.daily || {}).sort(), last = days.length ? longDate(keyToDate(days[days.length - 1])) : "never";
+        openModal(`<h3>Café loaded</h3><p>${[[S.met.length, "regular"], [S.beans, "moonbean"], [S.gems, "gem"], [S.moonstones, "moonstone"]].map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`).join(" · ")}</p>
+          <p class="small">Days played: ${days.length}. Last played: ${last}.</p>
+          <div class="row"><button class="btn wide" id="ok">Have a look</button></div>`, (s2) => ($("#ok", s2).onclick = () => { closeModal(); setTab("today"); }));
       };
     });
   }
@@ -712,6 +725,9 @@
       <div class="row"><button class="btn" id="t-skip">Skip ahead a day</button><button class="btn ghost" id="t-real" ${S.test.offset ? "" : "disabled"}>Back to real today</button></div>
       <div class="row"><button class="btn ${S.test.magnet ? "gold" : "ghost"}" id="t-mag">${JUP} Recharge Day preview: ${S.test.magnet ? "On" : "Off"}</button></div>
       <div class="row"><button class="btn ghost" id="t-beans">+20 moonbeans</button></div>
+      <p class="label" style="margin-top:16px">Mom's café</p>
+      <p class="small">On her phone: Settings → Copy backup code, then text it to you. Load it here to try new things on her exact café.</p>
+      <div class="row"><button class="btn ghost" id="t-load">📥 Load a café from a code</button></div>
       <p class="label" style="margin-top:16px">People allowed in Settings</p>
       <div class="opt">${[1, 2, 3, 4, 5].map((v) => `<button data-lim="${v}" class="${lim === v ? "on" : ""}">${v}</button>`).join("")}</div>
       <p class="label" style="margin-top:16px">Start over</p>
@@ -723,6 +739,7 @@
       $("#t-real", sh).onclick = () => { S.test.offset = 0; save(); closeModal(); testPanel(); };
       $("#t-mag", sh).onclick = () => { S.test.magnet = !S.test.magnet; save(); closeModal(); if (S.test.magnet) { delete day().shower; dailyOpen(); } testPanel(); };
       $("#t-beans", sh).onclick = () => { S.beans += 20; save(); toast("+20 moonbeans (test)"); };
+      $("#t-load", sh).onclick = () => restoreModal(true);
       sh.querySelectorAll("[data-lim]").forEach((b) => (b.onclick = () => { S.contactLimit = +b.dataset.lim; save(); closeModal(); testPanel(); }));
       const reset = $("#t-reset", sh); let armed = false;
       reset.onclick = () => {
