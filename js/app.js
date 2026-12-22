@@ -6,18 +6,23 @@
   const BETA = /\/beta\//.test(location.pathname);
   const KEY = BETA ? "kjc-beta" : "kjc-v1";
   const EVOLVE_COST = 12;
+  const TILE_COST = 6; // moonbeans to show an evolved regular's new form on their puzzle tile
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 
   // ---------- state ----------
   const fresh = () => ({
     v: 2, tutorialDone: false, met: [], evolved: {}, caff: {}, cups: {}, poops: {}, nudged: {}, beans: 0, gems: 0, moonstones: 0,
-    giftCups: 0, daily: {}, puz: {}, shuffles: {}, spice: 2, contacts: [], contactLimit: 1, sound: true, puzzleSize: 4,
-    test: { offset: 0, magnet: false }
+    giftCups: 0, tileEvo: {}, daily: {}, puz: {}, shuffles: {}, spice: 2, contacts: [], contactLimit: 1, sound: true, puzzleSize: 4,
+    test: { offset: 0, magnet: false },
+    mug: null, mugsDone: 0, decor: { owned: [], using: null }, seen3b: false
   });
   let S;
-  try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = fresh(); }
+  // Saves from before puzzle tiles cost anything keep the evolved tiles they already had.
+  const keepEvolvedTiles = (raw) => { if (!raw.tileEvo) { S.tileEvo = {}; for (const id in S.evolved) if (S.evolved[id]) S.tileEvo[id] = true; } };
+  try { const raw = JSON.parse(localStorage.getItem(KEY) || "{}"); S = Object.assign(fresh(), raw); keepEvolvedTiles(raw); } catch (e) { S = fresh(); }
   S.test = Object.assign({ offset: 0, magnet: false }, S.test);
+  S.decor = Object.assign({ owned: [], using: null }, S.decor);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } };
 
   // The test panel can move the clock forward, so every date goes through now().
@@ -234,6 +239,7 @@
     openModal(evolutionHTML(baseId), (sh) => playEvolution(sh, toId, (after) => {
       after.innerHTML = `<h3>${esc(C[toId].name)}!</h3><p>${esc(C[baseId].name)} evolved. ${esc(C[toId].blurb)}</p>
         <p class="facts"><b>Likes:</b> ${esc(C[toId].likes)}<br><b>Dislikes:</b> ${esc(C[toId].dislikes)}</p>
+        ${window.KJC_TILES.includes(baseId) ? `<p class="small">Their puzzle tile can evolve too, over in the Puzzle tab.</p>` : ""}
         <div class="row"><button class="btn wide gold" id="nx">Wonderful</button></div>`;
       $("#nx", after).onclick = closeModal;
     }));
@@ -275,15 +281,16 @@
       () => openModal(`<h3>A few more things</h3>
         <p>🎁 Send someone a care package each day to earn a gift cup: one extra cup for any regular.</p>
         <p>${JUP} On Money Magnet Days, every moonbean counts ×7.</p>
-        <p>💎 Gems and moonstones? Tuck them away. They'll matter later.</p>
+        <p>🫖 Steep a mystery mug for a few days, then scratch it to see who climbs out.</p>
+        <p>💎 Gems buy decorations for your mugs. Moonstones? Tuck them away. They'll matter later.</p>
         <div class="row"><button class="btn wide" id="nx">Let's go!</button></div>`, (sh) => ($("#nx", sh).onclick = next))
     ];
     let i = 0;
     function next() {
       i++;
       if (i === 1) { if (!S.met.includes("owlmericano")) S.met.push("owlmericano"); save(); }
-      if (i === 3) { S.evolved.owlmericano = true; save(); }
-      if (i >= steps.length) { S.tutorialDone = true; save(); closeModal(); dailyOpen(); return; }
+      if (i === 3) { S.evolved.owlmericano = true; S.tileEvo.owlmericano = true; save(); } // the tutorial's tile is a gift
+      if (i >= steps.length) { S.tutorialDone = true; S.seen3b = true; save(); closeModal(); dailyOpen(); return; }
       steps[i]();
     }
     steps[0]();
@@ -351,6 +358,118 @@
     };
   }
 
+  // ---------- mystery mugs (release 3b) ----------
+  const STEEP_DAYS = 3, DECOR_COST = 2;
+  const DECOR = [
+    { id: "crescent", name: "Crescent Moon", emoji: "🌙" }, { id: "stardust", name: "Stardust", emoji: "✨" },
+    { id: "crystal", name: "Crystal Ball", emoji: "🔮" }, { id: "herb", name: "Herb Garden", emoji: "🌿" },
+    { id: "autumn", name: "Autumn Leaves", emoji: "🍂" }, { id: "mothwing", name: "Moth Wing", emoji: "🦋" }
+  ];
+  const decorOf = (id) => DECOR.find((d) => d.id === id);
+  const keyToDate = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+  const mugDaysLeft = () => (S.mug ? Math.max(0, STEEP_DAYS - daysBetween(keyToDate(S.mug.start), now())) : 0);
+  const mugReady = () => !!S.mug && mugDaysLeft() === 0;
+  const nextMugRegular = () => (window.KJC_MUG_REGULARS || []).find((id) => !S.met.includes(id));
+  function rollMugPrize() {
+    const r = Math.random(), bonus = r < 0.6 ? { kind: "beans", n: 5 } : r < 0.85 ? { kind: "gem", n: 1 } : { kind: "gift", n: 1 };
+    const who = nextMugRegular() || null;
+    if (!who) bonus.n *= 2; // no one left to climb out: a luckier ticket instead
+    return { who, bonus };
+  }
+  const bonusText = (b) => b.kind === "beans" ? `🌙 ${b.n} moonbeans` : b.kind === "gem" ? `💎 ${b.n} gem${b.n === 1 ? "" : "s"}` : `🎁 ${b.n} gift cup${b.n === 1 ? "" : "s"}`;
+  function mugVisual(cls = "") {
+    const d = S.decor.using ? decorOf(S.decor.using) : null;
+    return `<div class="mug ${cls}"><span class="cup">☕</span>${d ? `<span class="deco">${d.emoji}</span>` : ""}${cls.includes("steep") ? `<span class="steam">〰️</span>` : ""}</div>`;
+  }
+  function mugCardHTML() {
+    if (!S.mug) return `<section class="card mugcard"><div class="mug-row">${mugVisual()}
+        <div><p class="label">🫖 Mystery mug</p><p>Steep a mug for ${STEEP_DAYS} days, then scratch it to see who climbs out. Free.</p></div></div>
+        <div class="row"><button class="btn wide" id="mug-start">Start steeping</button></div></section>`;
+    if (!mugReady()) { const n = mugDaysLeft();
+      return `<section class="card mugcard"><div class="mug-row">${mugVisual("steep")}
+        <div><p class="label">🫖 Mystery mug</p><p>Steeping… ready in ${n} day${n === 1 ? "" : "s"}. Something is stirring in there.</p></div></div></section>`; }
+    return `<section class="card mugcard ready"><div class="mug-row">${mugVisual("steep wiggle-slow")}
+        <div><p class="label">🫖 Mystery mug</p><p>It's ready! Something is climbing out…</p></div></div>
+        <div class="row"><button class="btn wide gold" id="mug-scratch">Scratch to reveal ✦</button></div></section>`;
+  }
+  function shelfHTML() {
+    return `<section class="card shelf"><p class="label">💎 Mug shelf</p>
+      <p class="small">Decorate your mystery mug. ${DECOR_COST} gems each; you have ${S.gems}.</p>
+      <div class="shelf-grid">${DECOR.map((d) => { const owned = S.decor.owned.includes(d.id), on = S.decor.using === d.id;
+        return `<button class="deco-item ${owned ? "owned" : ""} ${on ? "on" : ""}" data-deco="${d.id}">
+          <span class="e">${d.emoji}</span><span class="nm">${esc(d.name)}</span>
+          <span class="st">${on ? "On your mug" : owned ? "Use it" : `💎 ${DECOR_COST}`}</span></button>`; }).join("")}</div></section>`;
+  }
+  function wireMugs(el) {
+    const st = $("#mug-start", el);
+    if (st) st.onclick = (e) => { S.mug = { start: today() }; save(); sound("tap"); sparkle(e.clientX, e.clientY, 8); toast(`Steeping! Check back in ${STEEP_DAYS} days.`); render(); };
+    const sc = $("#mug-scratch", el); if (sc) sc.onclick = scratchTicket;
+    el.querySelectorAll("[data-deco]").forEach((b) => (b.onclick = (e) => {
+      const id = b.dataset.deco;
+      if (S.decor.owned.includes(id)) { S.decor.using = S.decor.using === id ? null : id; save(); render(); return; }
+      if (S.gems < DECOR_COST) { toast(`${DECOR_COST - S.gems} more gem${DECOR_COST - S.gems === 1 ? "" : "s"} to go`); return; }
+      S.gems -= DECOR_COST; S.decor.owned.push(id); S.decor.using = id; save();
+      sound("chime"); sparkle(e.clientX, e.clientY, 12); toast(`${decorOf(id).name} is on your mug!`); render();
+    }));
+  }
+  function scratchTicket() {
+    if (!mugReady()) return;
+    if (!S.mug.prize) { S.mug.prize = rollMugPrize(); save(); } // decided once, so closing the app can't reroll it
+    const { who, bonus } = S.mug.prize;
+    const c = who ? C[who] : null;
+    openModal(`<p class="label">Moonlit Café scratch-off</p>
+      <div class="ticket"><div class="ticket-in">
+        <div class="t-who">${c ? `<img src="${c.img}" alt=""><div class="t-name">${esc(c.name)}</div>` : `<div class="t-big">🍀</div><div class="t-name">A lucky mug!</div>`}</div>
+        <div class="t-bonus">+ ${bonusText(bonus)}</div></div>
+        <canvas id="scratch" aria-label="Scratch-off coating"></canvas></div>
+      <p class="small" id="sc-hint">Scratch the silver with your finger.</p>
+      <div class="row"><button class="btn ghost" id="sc-all">Scratch it all</button></div>
+      <div id="sc-after"></div>`, (sh) => {
+      const cv = $("#scratch", sh), box = cv.parentElement, dpr = window.devicePixelRatio || 1;
+      const w = box.clientWidth, h = box.clientHeight;
+      cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px";
+      const g = cv.getContext("2d"); g.scale(dpr, dpr);
+      const grad = g.createLinearGradient(0, 0, w, h); grad.addColorStop(0, "#d9dde8"); grad.addColorStop(0.5, "#aeb6c8"); grad.addColorStop(1, "#e6e9f1");
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      g.fillStyle = "rgba(60,70,100,.55)"; g.font = "600 22px Crimson, Georgia, serif"; g.textAlign = "center";
+      g.fillText("✦ scratch here ✦", w / 2, h / 2 + 8);
+      g.globalCompositeOperation = "destination-out";
+      let down = false, moves = 0, done = false;
+      const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      const scratch = (x, y) => { g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.fill(); };
+      const cleared = () => { const d = g.getImageData(0, 0, cv.width, cv.height).data; let clear = 0, n = 0;
+        for (let i = 3; i < d.length; i += 4 * 16) { n++; if (d[i] < 40) clear++; } return clear / n; };
+      const finish = () => {
+        if (done) return; done = true;
+        cv.classList.add("gone"); sound("chime");
+        const r = box.getBoundingClientRect(); sparkle(r.left + r.width / 2, r.top + r.height / 2, 18);
+        $("#sc-hint", sh).remove(); $("#sc-all", sh).remove();
+        $("#sc-after", sh).innerHTML = `${c ? `<h3>${esc(c.name)}!</h3><p>${esc(c.blurb)}</p>
+            <p class="facts"><b>Likes:</b> ${esc(c.likes)}<br><b>Dislikes:</b> ${esc(c.dislikes)}</p>` : `<h3>Lucky mug!</h3><p>Everyone's already here, so the mug doubled your bonus.</p>`}
+          <div class="row"><button class="btn wide gold" id="sc-claim">${c ? "Welcome to the café!" : "Collect it"}</button></div>`;
+        $("#sc-claim", sh).onclick = () => {
+          if (who && !S.met.includes(who)) S.met.push(who);
+          if (bonus.kind === "beans") addBeans(bonus.n, "lucky scratch-off");
+          else if (bonus.kind === "gem") { S.gems += bonus.n; toast(`+${bonus.n} gem${bonus.n === 1 ? "" : "s"}!`); }
+          else { S.giftCups += bonus.n; toast(`+${bonus.n} gift cup${bonus.n === 1 ? "" : "s"}!`); }
+          S.mug = null; S.mugsDone = (S.mugsDone || 0) + 1; save(); closeModal();
+        };
+      };
+      cv.addEventListener("pointerdown", (e) => { down = true; cv.setPointerCapture(e.pointerId); scratch(...at(e)); });
+      cv.addEventListener("pointermove", (e) => { if (!down || done) return; scratch(...at(e)); if (++moves % 12 === 0 && cleared() > 0.5) finish(); });
+      cv.addEventListener("pointerup", () => { down = false; if (!done && cleared() > 0.5) finish(); });
+      $("#sc-all", sh).onclick = finish;
+    });
+  }
+  function introduce3b() {
+    if (S.seen3b || !S.tutorialDone) return;
+    S.seen3b = true; save();
+    openModal(`<p class="label">New at the Moonlit Café</p><div style="font-size:64px">🫖✨</div><h3>Mystery mugs</h3>
+      <p>Steep a mug for ${STEEP_DAYS} days, then scratch off the silver to see who climbs out, plus a little bonus.</p>
+      <p>💎 Gems now buy decorations for your mug, on the new mug shelf.</p>
+      <div class="row"><button class="btn wide" id="ok">Let's steep one</button></div>`, (sh) => ($("#ok", sh).onclick = closeModal));
+  }
+
   // ---------- screens ----------
   let tab = "today";
   function setTab(t) { tab = t; document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === t)); render(); window.scrollTo(0, 0); }
@@ -389,6 +508,9 @@
       <h1 class="title">${greeting()}, Kimmie Jo</h1>
       <p class="sub">${longDate(now())}</p>
       ${magnet() ? magnetHTML() : ""}
+      ${mugReady() ? `<section class="card evo-card"><p class="label">🫖 Your mystery mug is ready</p>
+        <p>Something is climbing out. Scratch it to see who!</p>
+        <div class="row"><button class="btn wide gold" id="go-mug">Go scratch</button></div></section>` : ""}
       ${ready.length ? `<section class="card evo-card"><p class="label">✨ Something's stirring in the café</p>
         <p>${ready.map((id) => esc(C[id].name)).join(" and ")} ${ready.length === 1 ? "is" : "are"} ready to evolve.</p>
         <div class="row"><button class="btn wide gold" id="go-evo">Go see</button></div></section>` : ""}
@@ -423,6 +545,7 @@
     const mm = $("#mm-share", el); if (mm) mm.onclick = () => shareText(magnetReminder());
     const gp = $("#go-puz", el); if (gp) gp.onclick = () => setTab("puzzle");
     const gc = $("#go-cafe", el); if (gc) gc.onclick = () => setTab("cafe");
+    const gm = $("#go-mug", el); if (gm) gm.onclick = () => { setTab("cafe"); scratchTicket(); };
     const ge = $("#go-evo", el); if (ge) ge.onclick = () => { setTab("cafe"); creatureSheet(readyToEvolve()[0]); };
     wireCare(el);
   }
@@ -438,6 +561,7 @@
         <div>${ICON.gem}<span class="n">${S.gems}</span><span class="k">gems</span></div>
         <div>${ICON.moonstone}<span class="n">${S.moonstones}</span><span class="k">moonstones</span></div>
       </section>
+      ${mugCardHTML()}
       ${S.giftCups ? `<p class="small" style="text-align:center">🎁 ${S.giftCups} gift cup${S.giftCups === 1 ? "" : "s"} to give. Tap a regular who's already had today's cup.</p>` : ""}
       <div class="grid-regs">
         ${met.map((id) => { const c = C[form(id)], n = S.caff[id] || 0; return `<button class="reg ${canEvolve(id) ? "ready" : ""}" data-id="${id}">
@@ -445,11 +569,12 @@
           <div class="cups">${[0, 1, 2].map((i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>
           <div class="sip">${canEvolve(id) ? "✨ ready to evolve" : shared[id] ? "had a cup today ✓" : "wants a cup ☕"}</div></button>`; }).join("")}
       </div>
+      ${shelfHTML()}
       ${unmet.length ? `<h2>Still out there…</h2><div class="grid-regs">${unmet.map((id) => `<div class="reg unmet"><img src="${C[id].img}" alt="A silhouette of a regular you haven't met"><div class="nm">???</div></div>`).join("")}</div>
         <p class="small" style="text-align:center">Solve a daily puzzle to welcome the next visitor.</p>` : `<p class="small" style="text-align:center">Every regular has found the café. More are on their way in future updates.</p>`}
-      <p class="small" style="text-align:center">Moonbeans pay for evolutions (${EVOLVE_COST} each). Gems and moonstones: keep them safe for later.</p>`;
+      <p class="small" style="text-align:center">Moonbeans pay for evolutions (${EVOLVE_COST} each) and evolved puzzle tiles (${TILE_COST} each). Gems decorate your mug. Moonstones: keep them safe for later.</p>`;
   }
-  function wireCafe(el) { el.querySelectorAll(".reg[data-id]").forEach((b) => (b.onclick = () => creatureSheet(b.dataset.id))); }
+  function wireCafe(el) { el.querySelectorAll(".reg[data-id]").forEach((b) => (b.onclick = () => creatureSheet(b.dataset.id))); wireMugs(el); setTimeout(introduce3b, 300); }
 
   // ---------- puzzle ----------
   let sel = -1;
@@ -466,7 +591,26 @@
     return S.puz[key];
   }
   function shufflePuzzle(n) { S.shuffles[`${today()}-${n}`] = shuffleNo(n) + 1; sel = -1; save(); render(); }
-  function tileImg(v) { const id = window.KJC_TILES[v - 1]; return id ? `<img src="${C[form(id)].img}" alt="${esc(C[form(id)].name)}">` : ""; }
+  const tileForm = (id) => (S.tileEvo[id] ? form(id) : id);
+  function tileImg(v) { const id = window.KJC_TILES[v - 1]; return id ? `<img src="${C[tileForm(id)].img}" alt="${esc(C[tileForm(id)].name)}">` : ""; }
+  const tileUpgrades = (n) => window.KJC_TILES.slice(0, n).filter((id) => S.evolved[id] && C[id].evolvesTo && !S.tileEvo[id]);
+  function tilesCardHTML(n) {
+    const ups = tileUpgrades(n);
+    if (!ups.length) return "";
+    return `<section class="card tiles"><p class="label">✨ Evolve your tiles</p>
+      <p class="small">An evolved regular can join the puzzle in their new form, for ${TILE_COST} moonbeans each. You have ${S.beans}.</p>
+      <div class="tile-ups">${ups.map((id) => `<button class="tile-up" data-up="${id}" aria-label="Evolve ${esc(C[id].name)}'s tile">
+        <img src="${C[id].img}" alt=""><span class="arrow">→</span><img src="${C[form(id)].img}" alt="">
+        <span class="nm">${esc(C[form(id)].name)}</span></button>`).join("")}</div></section>`;
+  }
+  function wireTiles(el) {
+    el.querySelectorAll("[data-up]").forEach((b) => (b.onclick = (e) => {
+      const id = b.dataset.up;
+      if (S.beans < TILE_COST) { toast(`${TILE_COST - S.beans} more moonbeans to go`); return; }
+      S.beans -= TILE_COST; S.tileEvo[id] = true; save();
+      sound("chime"); sparkle(e.clientX, e.clientY, 14); toast(`${C[form(id)].name} joined the puzzle!`); render();
+    }));
+  }
   function renderPuzzle(el, banner = "") {
     const n = S.puzzleSize, ps = puzzleState(n), bad = P.conflicts(ps.cells, n), [br, bc] = P.BOX[n];
     const earned = day()[n === 4 ? "p4" : "p6"];
@@ -487,10 +631,12 @@
           <p>Lovely work. ${n === 4 ? "Try the cozy 6×6 too, or" : ""} check in on the café.</p>
           <div class="row"><button class="btn wide" id="to-cafe">Visit the café</button><button class="btn ghost wide" id="another">🔀 Play another, just for fun</button></div></div>`
         : `<div class="palette" style="grid-template-columns:repeat(${n + 1},minmax(0,1fr))">
-          ${[...Array(n)].map((_, k) => `<button data-v="${k + 1}" aria-label="Place ${esc(C[form(window.KJC_TILES[k])].name)}">${tileImg(k + 1)}</button>`).join("")}
+          ${[...Array(n)].map((_, k) => `<button data-v="${k + 1}" aria-label="Place ${esc(C[tileForm(window.KJC_TILES[k])].name)}">${tileImg(k + 1)}</button>`).join("")}
           <button class="erase" data-v="0" aria-label="Erase">Erase</button></div>
         <div class="row"><button class="btn ghost" id="hint">✦ Hint</button><button class="btn ghost" id="restart">Start over</button><button class="btn ghost" id="shuffle">🔀 New puzzle</button></div>
-        <p class="status">${sel < 0 ? "Tap an empty square, then a creature." : ""}${earned ? " Today's reward is already yours, so this one's just for fun." : ""}</p>`}`;
+        <p class="status">${sel < 0 ? "Tap an empty square, then a creature." : ""}${earned ? " Today's reward is already yours, so this one's just for fun." : ""}</p>`}
+      ${tilesCardHTML(n)}`;
+    wireTiles(el);
     el.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { S.puzzleSize = +b.dataset.n; sel = -1; save(); render(); }));
     if (ps.solved) { $("#to-cafe", el).onclick = () => setTab("cafe"); $("#another", el).onclick = () => shufflePuzzle(n); return; }
     el.querySelectorAll(".cell").forEach((b) => (b.onclick = () => { const i = +b.dataset.i; if (ps.givens[i]) return; sel = i; render(); }));
@@ -548,12 +694,25 @@
       try { await navigator.clipboard.writeText(code); toast("Backup code copied"); }
       catch (e) { openModal(`<h3>Backup code</h3><textarea readonly>${code}</textarea><div class="row"><button class="btn wide" id="ok">Done</button></div>`, (sh) => ($("#ok", sh).onclick = closeModal)); }
     };
-    $("#restore", el).onclick = () => openModal(`<h3>Restore</h3><p class="small">Paste a backup code. This replaces the café on this phone.</p>
-      <textarea id="code"></textarea><div class="row"><button class="btn" id="go">Restore</button><button class="btn ghost" id="no">Cancel</button></div>`, (sh) => {
+    $("#restore", el).onclick = () => restoreModal();
+  }
+  // Paste a backup code (from Settings → "Copy backup code" on any phone) to load that café here.
+  function restoreModal(forTesting) {
+    openModal(`<h3>${forTesting ? "Load a café" : "Restore"}</h3>
+      <p class="small">${forTesting ? "Paste the backup code Mom texted you. It replaces the café in this copy only." : "Paste a backup code. This replaces the café on this phone."}</p>
+      <textarea id="code"></textarea><div class="row"><button class="btn" id="go">${forTesting ? "Load it" : "Restore"}</button><button class="btn ghost" id="no">Cancel</button></div>`, (sh) => {
       $("#no", sh).onclick = closeModal;
       $("#go", sh).onclick = () => {
-        try { S = Object.assign(fresh(), JSON.parse(decodeURIComponent(escape(atob($("#code", sh).value.trim()))))); S.test = Object.assign({ offset: 0, magnet: false }, S.test); save(); toast("Café restored"); closeModal(); }
-        catch (e) { toast("That code didn't work"); }
+        let raw;
+        try { raw = JSON.parse(decodeURIComponent(escape(atob($("#code", sh).value.replace(/\s+/g, ""))))); }
+        catch (e) { toast("That code didn't work. Was all of it pasted?"); return; }
+        S = Object.assign(fresh(), raw); keepEvolvedTiles(raw);
+        S.decor = Object.assign({ owned: [], using: null }, S.decor);
+        S.test = { offset: 0, magnet: false }; save(); // a loaded café always starts on the real date
+        const days = Object.keys(S.daily || {}).sort(), last = days.length ? longDate(keyToDate(days[days.length - 1])) : "never";
+        openModal(`<h3>Café loaded</h3><p>${[[S.met.length, "regular"], [S.beans, "moonbean"], [S.gems, "gem"], [S.moonstones, "moonstone"]].map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`).join(" · ")}</p>
+          <p class="small">Days played: ${days.length}. Last played: ${last}.</p>
+          <div class="row"><button class="btn wide" id="ok">Have a look</button></div>`, (s2) => ($("#ok", s2).onclick = () => { closeModal(); setTab("today"); }));
       };
     });
   }
@@ -566,6 +725,9 @@
       <div class="row"><button class="btn" id="t-skip">Skip ahead a day</button><button class="btn ghost" id="t-real" ${S.test.offset ? "" : "disabled"}>Back to real today</button></div>
       <div class="row"><button class="btn ${S.test.magnet ? "gold" : "ghost"}" id="t-mag">${JUP} Recharge Day preview: ${S.test.magnet ? "On" : "Off"}</button></div>
       <div class="row"><button class="btn ghost" id="t-beans">+20 moonbeans</button></div>
+      <p class="label" style="margin-top:16px">Mom's café</p>
+      <p class="small">On her phone: Settings → Copy backup code, then text it to you. Load it here to try new things on her exact café.</p>
+      <div class="row"><button class="btn ghost" id="t-load">📥 Load a café from a code</button></div>
       <p class="label" style="margin-top:16px">People allowed in Settings</p>
       <div class="opt">${[1, 2, 3, 4, 5].map((v) => `<button data-lim="${v}" class="${lim === v ? "on" : ""}">${v}</button>`).join("")}</div>
       <p class="label" style="margin-top:16px">Start over</p>
@@ -577,6 +739,7 @@
       $("#t-real", sh).onclick = () => { S.test.offset = 0; save(); closeModal(); testPanel(); };
       $("#t-mag", sh).onclick = () => { S.test.magnet = !S.test.magnet; save(); closeModal(); if (S.test.magnet) { delete day().shower; dailyOpen(); } testPanel(); };
       $("#t-beans", sh).onclick = () => { S.beans += 20; save(); toast("+20 moonbeans (test)"); };
+      $("#t-load", sh).onclick = () => restoreModal(true);
       sh.querySelectorAll("[data-lim]").forEach((b) => (b.onclick = () => { S.contactLimit = +b.dataset.lim; save(); closeModal(); testPanel(); }));
       const reset = $("#t-reset", sh); let armed = false;
       reset.onclick = () => {
